@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 export interface SeriesPoint {
   label: string;
@@ -26,8 +26,19 @@ export function TimeSeriesTelemetryChart({
 }) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
-  const width = 760;
-  const padL = 48;
+  const chartRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(760);
+  const hasData = data.some((point) => typeof point.observed === 'number' && Number.isFinite(point.observed) || typeof point.forecast === 'number' && Number.isFinite(point.forecast));
+  useEffect(() => {
+    const element = chartRef.current;
+    if (!element) return;
+    const measure = () => setWidth(Math.max(270, Math.round(element.clientWidth)));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [hasData]);
+  const padL = width < 430 ? 37 : 48;
   const padR = 20;
   const padT = 18;
   const padB = 34;
@@ -65,17 +76,21 @@ export function TimeSeriesTelemetryChart({
 
     let obsD = '';
     let fcD = '';
+    let priorObserved = false;
+    let priorForecast = false;
     const upperPts: string[] = [];
     const lowerPts: string[] = [];
 
     data.forEach((pt, idx) => {
       const x = xOf(idx).toFixed(1);
       if (pt.observed !== null && pt.observed !== undefined) {
-        obsD += `${obsD === '' ? 'M' : 'L'} ${x} ${yOf(pt.observed).toFixed(1)} `;
+        obsD += `${priorObserved ? 'L' : 'M'} ${x} ${yOf(pt.observed).toFixed(1)} `;
       }
       if (pt.forecast !== null && pt.forecast !== undefined) {
-        fcD += `${fcD === '' ? 'M' : 'L'} ${x} ${yOf(pt.forecast).toFixed(1)} `;
+        fcD += `${priorForecast ? 'L' : 'M'} ${x} ${yOf(pt.forecast).toFixed(1)} `;
       }
+      priorObserved = pt.observed != null && Number.isFinite(pt.observed);
+      priorForecast = pt.forecast != null && Number.isFinite(pt.forecast);
       if (
         pt.upper !== null &&
         pt.upper !== undefined &&
@@ -103,9 +118,9 @@ export function TimeSeriesTelemetryChart({
       bandPath: band,
       ticks: tList,
     };
-  }, [data, plotH, plotW, threshold]);
+  }, [data, plotH, plotW, padL, threshold]);
 
-  if (data.length === 0) {
+  if (!hasData) {
     return (
       <div className="flex h-56 items-center justify-center border border-dashed border-slate-300 dark:border-slate-800 rounded-lg text-sm text-slate-500 dark:text-slate-400">
         No telemetry data available for the selected range.
@@ -118,18 +133,18 @@ export function TimeSeriesTelemetryChart({
   const yOf = (v: number) => padT + plotH - ((v - minVal) / (maxVal - minVal)) * plotH;
 
   const activePoint = hoverIdx !== null ? data[hoverIdx] : null;
-  const xStepIndices = [
+  const xStepIndices = (width < 430 ? [0, Math.floor(data.length * 0.5), data.length - 1] : [
     0,
     Math.floor(data.length * 0.25),
     Math.floor(data.length * 0.5),
     Math.floor(data.length * 0.75),
     data.length - 1,
-  ].filter((v, i, arr) => v >= 0 && arr.indexOf(v) === i);
+  ]).filter((v, i, arr) => v >= 0 && arr.indexOf(v) === i);
 
   return (
-    <div className="w-full">
+    <div ref={chartRef} className="w-full min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-4 mb-2 text-xs text-slate-600 dark:text-slate-400">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-4">
           <span className="inline-flex items-center gap-1.5">
             <span className="inline-block w-4 h-0.5 bg-cyan-500" />
             <span>{observedLabel}</span>
@@ -160,6 +175,8 @@ export function TimeSeriesTelemetryChart({
       </div>
 
       <svg
+        role="img"
+        aria-label={`Time series chart: ${observedLabel}${fcPath ? ` and ${forecastLabel}` : ""}, in ${unit}`}
         viewBox={`0 0 ${width} ${height}`}
         className="w-full h-auto select-none overflow-visible"
         onMouseLeave={() => setHoverIdx(null)}

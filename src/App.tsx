@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -21,17 +21,8 @@ import {
   X,
 } from 'lucide-react';
 import { AuthModal } from './components/AuthModal.tsx';
-import { PollutionMap } from './components/PollutionMap.tsx';
 import { AuthProvider, useAuth } from './hooks/useAuth.tsx';
-import { AdminSettingsPage } from './pages/AdminSettingsPage.tsx';
-import { AlertsPage } from './pages/AlertsPage.tsx';
-import { AnalyticsPage } from './pages/AnalyticsPage.tsx';
-import { HistoricalDataPage } from './pages/HistoricalDataPage.tsx';
-import { HotspotsPage } from './pages/HotspotsPage.tsx';
-import { LocationSearchPage } from './pages/LocationSearchPage.tsx';
 import { OverviewPage } from './pages/OverviewPage.tsx';
-import { PredictionsPage } from './pages/PredictionsPage.tsx';
-import { SavedLocationsPage } from './pages/SavedLocationsPage.tsx';
 import { api, createTelemetrySocket } from './services/api.ts';
 import type {
   ActiveLocation,
@@ -45,6 +36,15 @@ import type {
   StationNode,
 } from './types/env.ts';
 
+const PollutionMap = lazy(() => import('./components/PollutionMap.tsx').then((m) => ({ default: m.PollutionMap })));
+const AdminSettingsPage = lazy(() => import('./pages/AdminSettingsPage.tsx').then((m) => ({ default: m.AdminSettingsPage })));
+const AlertsPage = lazy(() => import('./pages/AlertsPage.tsx').then((m) => ({ default: m.AlertsPage })));
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage.tsx').then((m) => ({ default: m.AnalyticsPage })));
+const HistoricalDataPage = lazy(() => import('./pages/HistoricalDataPage.tsx').then((m) => ({ default: m.HistoricalDataPage })));
+const HotspotsPage = lazy(() => import('./pages/HotspotsPage.tsx').then((m) => ({ default: m.HotspotsPage })));
+const LocationSearchPage = lazy(() => import('./pages/LocationSearchPage.tsx').then((m) => ({ default: m.LocationSearchPage })));
+const PredictionsPage = lazy(() => import('./pages/PredictionsPage.tsx').then((m) => ({ default: m.PredictionsPage })));
+const SavedLocationsPage = lazy(() => import('./pages/SavedLocationsPage.tsx').then((m) => ({ default: m.SavedLocationsPage })));
 const NAV_ITEMS: Array<{ id: NavPageId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'overview', label: 'Overview Dashboard', icon: Activity },
   { id: 'map', label: 'Live Pollution Map', icon: MapIcon },
@@ -56,6 +56,12 @@ const NAV_ITEMS: Array<{ id: NavPageId; label: string; icon: React.ComponentType
   { id: 'saved', label: 'Saved Locations', icon: Bookmark },
   { id: 'history', label: 'Historical Data', icon: Clock },
   { id: 'settings', label: 'Admin & Settings', icon: Settings },
+];
+
+const NAV_GROUPS = [
+  { label: 'Monitor', ids: ['overview', 'map', 'search'] },
+  { label: 'Intelligence', ids: ['analytics', 'predictions', 'hotspots', 'history'] },
+  { label: 'Workspace', ids: ['alerts', 'saved', 'settings'] },
 ];
 
 const DEFAULT_LOCATION: ActiveLocation = {
@@ -515,7 +521,7 @@ function DashboardShell() {
   const activeAlertsCount = alerts.filter((a) => a.status === 'active').length;
 
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-slate-100">
+    <div className="ag-shell min-h-screen flex bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-slate-100">
       {/* Mobile Sidebar Overlay */}
       {mobileNavOpen && (
         <div
@@ -526,16 +532,15 @@ function DashboardShell() {
 
       {/* Collapsible Sidebar Navigation */}
       <aside
-        className={`fixed lg:sticky top-0 left-0 z-[1050] h-screen border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] flex flex-col transition-all duration-200 ${
-          sidebarCollapsed ? 'lg:w-[68px]' : 'lg:w-[244px]'
+        data-mobile-open={mobileNavOpen}
+        className={`ag-sidebar fixed lg:sticky top-0 left-0 z-[1050] h-dvh border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] flex flex-col shrink-0 transition-all duration-200 ${
+          sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[248px]'
         } ${mobileNavOpen ? 'translate-x-0 w-[256px]' : '-translate-x-full lg:translate-x-0'}`}
       >
-        <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 shrink-0">
-          {!sidebarCollapsed && (
-            <span className="text-base font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
-              AetherGrid
-            </span>
-          )}
+        <div className="ag-brand-bar h-[76px] px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 shrink-0">
+          <div className="ag-brand"><div className="ag-brand-mark"><Activity className="w-6 h-6" /></div>
+            {!sidebarCollapsed && <div><span>AetherGrid</span><small>Environmental intelligence</small></div>}
+          </div>
           <button
             type="button"
             onClick={() => setSidebarCollapsed((c) => !c)}
@@ -558,8 +563,10 @@ function DashboardShell() {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto p-2.5 space-y-1" aria-label="Main navigation">
-          {NAV_ITEMS.map((item) => {
+        <nav className="ag-nav flex-1 overflow-y-auto p-3" aria-label="Main navigation">
+          {NAV_GROUPS.map((group) => <div className="ag-nav-group" key={group.label}>
+            {!sidebarCollapsed && <div className="ag-nav-label">{group.label}</div>}
+            {NAV_ITEMS.filter((item) => group.ids.includes(item.id)).map((item) => {
             const Icon = item.icon;
             const active = activePage === item.id;
             return (
@@ -571,7 +578,9 @@ function DashboardShell() {
                   setMobileNavOpen(false);
                 }}
                 title={sidebarCollapsed ? item.label : undefined}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                aria-label={item.label}
+                aria-current={active ? 'page' : undefined}
+                className={`ag-nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100'
@@ -586,10 +595,10 @@ function DashboardShell() {
                 )}
               </button>
             );
-          })}
+          })}</div>)}
         </nav>
 
-        <div className="p-3 border-t border-slate-200 dark:border-slate-800 text-xs">
+        <div className="ag-account p-3 border-t border-slate-200 dark:border-slate-800 text-xs">
           {user ? (
             <div className="flex items-center justify-between gap-2">
               {!sidebarCollapsed && (
@@ -613,7 +622,8 @@ function DashboardShell() {
             <button
               type="button"
               onClick={() => setAuthModalOpen(true)}
-              className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium"
+              aria-label="Sign in"
+              className="ag-button ag-primary w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-medium"
             >
               <LogIn className="w-3.5 h-3.5 shrink-0" />
               {!sidebarCollapsed && <span>Sign In</span>}
@@ -642,24 +652,25 @@ function DashboardShell() {
         )}
 
         {/* Top Navigation Bar (3-zone contract: Breadcrumb/Search/Action) */}
-        <header className="sticky top-0 z-[900] h-14 px-4 lg:px-6 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0B1120]/95 backdrop-blur-sm flex items-center justify-between gap-4">
+        <header className="ag-topbar sticky top-0 z-[900] h-[76px] px-4 lg:px-6 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0B1120]/95 backdrop-blur-sm flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
-              onClick={() => setMobileNavOpen(true)}
+              onClick={() => { setSidebarCollapsed(false); setMobileNavOpen(true); }}
               aria-label="Open navigation menu"
+              aria-expanded={mobileNavOpen}
               className="lg:hidden p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <Menu className="w-4 h-4" />
             </button>
-            <div className="hidden sm:block text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
-              {NAV_ITEMS.find((i) => i.id === activePage)?.label} ·{' '}
-              <span className="text-slate-900 dark:text-slate-100">{activeLocation.name}</span>
+            <div className="hidden md:block min-w-0 ag-topbar-title">
+              <span>{NAV_ITEMS.find((i) => i.id === activePage)?.label}</span>
+              <small>{activeLocation.name}</small>
             </div>
           </div>
 
           {/* Global Location Search */}
-          <div className="relative flex-1 max-w-md">
+          <div className="ag-search relative flex-1 max-w-md min-w-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -670,9 +681,9 @@ function DashboardShell() {
                 setSearchQuery(e.target.value);
                 setShowSuggestions(true);
               }}
-              placeholder="Search city, neighborhood, address..."
+              placeholder="Search cities or locations…"
               aria-label="Global location search"
-              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-cyan-500"
+              className="w-full pl-9 pr-3 py-2.5 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-cyan-500"
             />
 
             {showSuggestions && searchQuery.trim().length >= 2 && (
@@ -761,7 +772,8 @@ function DashboardShell() {
         )}
 
         {/* Active Page Viewport */}
-        <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">
+        <main className="ag-main flex-1 p-4 lg:p-7 max-w-[1600px] w-full mx-auto min-w-0">
+          <Suspense fallback={<div className="ag-panel text-sm" role="status">Loading workspace…</div>}>
           {activePage === 'overview' && (
             <OverviewPage
               location={activeLocation}
@@ -908,6 +920,7 @@ function DashboardShell() {
               onStationsUpdated={() => void loadAllLocationData(activeLocation, historyDays)}
             />
           )}
+          </Suspense>
         </main>
       </div>
 

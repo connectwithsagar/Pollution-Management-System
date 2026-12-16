@@ -30,6 +30,14 @@ export function PredictionsPage({
   onRetrain: () => void;
 }) {
   const unit = target === 'usAqi' ? 'AQI' : 'µg/m³';
+  const testMae = forecast?.metrics?.test.mae;
+  const baselineMae = forecast?.metrics?.baselinePersistenceTest.mae;
+  const maeComparison = typeof testMae === 'number' && typeof baselineMae === 'number' &&
+    Number.isFinite(testMae) && Number.isFinite(baselineMae)
+    ? testMae < baselineMae ? 'Random forest has lower test MAE than the persistence baseline.'
+      : testMae > baselineMae ? 'The persistence baseline has lower test MAE; use this forecast cautiously.'
+        : 'Random forest and persistence baseline have equal test MAE.'
+    : null;
 
   const chartSeries: SeriesPoint[] = [
     ...history.slice(-36).map((pt) => ({
@@ -47,7 +55,7 @@ export function PredictionsPage({
                 : pt.pm2_5,
       forecast: null,
     })),
-    ...(forecast?.status === 'ready'
+    ...(forecast?.status === 'ready' && forecast.target === target
       ? forecast.predictions.map((fp) => ({
           label: fp.timestamp.slice(5, 16).replace('T', ' '),
           timestamp: fp.timestamp,
@@ -126,7 +134,7 @@ export function PredictionsPage({
         )}
       </div>
 
-      {forecast?.status !== 'ready' ? (
+      {forecast?.status !== 'ready' || forecast.target !== target ? (
         <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-6 text-sm text-amber-700 dark:text-amber-300">
           <div className="font-semibold mb-1">AI Forecast Unavailable</div>
           <p className="text-xs">
@@ -248,6 +256,7 @@ export function PredictionsPage({
                 </table>
               </div>
 
+              {maeComparison && <div className="ag-model-comparison">{maeComparison}</div>}
               {forecast.artifactFile && (
                 <div className="text-[11px] font-mono text-slate-500">
                   Saved Model Artifact: ai/artifacts/{forecast.artifactFile}
