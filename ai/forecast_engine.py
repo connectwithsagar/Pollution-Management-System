@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 
 MODEL_VERSION = "rf-env-1.2.0"
-ARTIFACT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "artifacts")
+ARTIFACT_DIR = os.environ.get("AETHERGRID_ARTIFACT_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "artifacts")
 
 
 def safe_float(val: Any) -> Optional[float]:

@@ -1,0 +1,10 @@
+.git
+.env*
+.data
+ai/artifacts
+node_modules
+dist
+coverage
+.gmp_cache
+__pycache__
+*.log

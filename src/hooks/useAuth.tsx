@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
-  onAuthStateChanged,
+  onIdTokenChanged,
   signInWithPopup,
   signOut,
   type User as FirebaseUser,
@@ -200,13 +200,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    const unsub = onAuthStateChanged(auth, async (fbUser: FirebaseUser | null) => {
+    const unsub = onIdTokenChanged(auth, async (fbUser: FirebaseUser | null) => {
       if (fbUser) {
         localStorage.removeItem(LOCAL_SESSION_KEY);
         const idToken = await fbUser.getIdToken();
         const email = fbUser.email || '';
         const role: 'user' | 'admin' =
-          email.toLowerCase() === 'whitesangjr07@gmail.com' ? 'admin' : 'user';
+          fbUser.emailVerified && email.toLowerCase() === 'whitesangjr07@gmail.com' ? 'admin' : 'user';
         setUser({
           uid: fbUser.uid,
           email,

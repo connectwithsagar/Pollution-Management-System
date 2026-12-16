@@ -1,6 +1,10 @@
 import { spawnSync } from 'child_process';
 import http from 'http';
 import path from 'path';
+import fs from 'node:fs';
+import os from 'node:os';
+const artifacts = fs.mkdtempSync(path.join(os.tmpdir(), 'aethergrid-artifacts-'));
+const liveTest = it.runIf(process.env.RUN_LIVE_TESTS === '1');
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../server.ts';
 import { TtlCache } from '../backend/cache.ts';
@@ -40,6 +44,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
+  fs.rmSync(artifacts, { recursive: true, force: true });
 });
 
 describe('AetherGrid Backend & Security Tests', () => {
@@ -75,6 +80,14 @@ describe('AetherGrid Backend & Security Tests', () => {
     });
     expect(regA.status).toBe(201);
     const tokenA = String(regA.body.token);
+    expect((regA.body.user as { role: string }).role).toBe('user');
+    const rejectedAdmin = await req('/api/admin/settings', {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${tokenA}` },
+      body: JSON.stringify({ defaultCityName: 'Unauthorized' }),
+    });
+    expect(rejectedAdmin.status).toBe(403);
+
 
     const regB = await req('/api/auth/register', {
       method: 'POST',
@@ -181,10 +194,13 @@ describe('AetherGrid Backend & Security Tests', () => {
     expect(reading.qualityFlag).toBe('calibrated');
   });
 
-  it('validates reverse geocoding coordinates and resolves IP geolocation fallback', async () => {
+  it('rejects invalid reverse geocoding coordinates', async () => {
     const badReverse = await req('/api/locations/reverse?lat=999&lon=0');
     expect(badReverse.status).toBe(400);
 
+  });
+
+  liveTest('resolves reverse geocoding and IP geolocation', async () => {
     const revRes = await req('/api/locations/reverse?lat=37.7749&lon=-122.4194');
     expect(revRes.status).toBe(200);
     expect(typeof revRes.body.name).toBe('string');
@@ -198,9 +214,9 @@ describe('AetherGrid Backend & Security Tests', () => {
       expect(typeof geoRes.body.lon).toBe('number');
       expect(geoRes.body.source).toBe('ip_geolocation');
     }
-  });
+  }, 60_000);
 
-  it('supports TtlCache forceRefresh bypass, shouldCache non-poisoning, stale fallback, and live Open-Meteo sync', async () => {
+  it('supports TtlCache forceRefresh bypass, shouldCache non-poisoning, stale fallback and concurrency', async () => {
     const cache = new TtlCache();
     let count = 0;
     const first = await cache.getOrFetch('k', 60_000, async () => ++count, false);
@@ -265,6 +281,9 @@ describe('AetherGrid Backend & Security Tests', () => {
     expect(cf2.value).toBe(1);
     expect(concurrentForcedCount).toBe(1);
 
+  });
+
+  liveTest('fetches live Open-Meteo current and historical data', async () => {
     const liveRes = await req('/api/air-quality/current?lat=28.61&lon=77.21&refresh=1');
     expect(liveRes.status).toBe(200);
     expect(liveRes.body.provider).toBe('Open-Meteo CAMS + Forecast');
@@ -279,7 +298,7 @@ describe('AetherGrid Backend & Security Tests', () => {
     expect(histRes.status).toBe(200);
     expect(Array.isArray(histRes.body.hourlyPast)).toBe(true);
     expect((histRes.body.hourlyPast as unknown[]).length).toBeGreaterThan(24);
-  });
+  }, 60_000);
 
   it('ingests ESP32 JSON and CSV uploads via POST /api/v1/ingest', async () => {
     const jsonRes = await req('/api/v1/ingest', {
@@ -351,6 +370,7 @@ describe('Python AI Forecast & DBSCAN Hotspot Engines', () => {
     const shortRun = spawnSync('python3', [script], {
       input: JSON.stringify({ target: 'pm2_5', horizon: 24, history: [] }),
       encoding: 'utf-8',
+      env: { ...process.env, AETHERGRID_ARTIFACT_DIR: artifacts },
     });
     expect(shortRun.status).toBe(0);
     const shortOut = JSON.parse(shortRun.stdout);
@@ -378,6 +398,7 @@ describe('Python AI Forecast & DBSCAN Hotspot Engines', () => {
         weatherForecast: [],
       }),
       encoding: 'utf-8',
+      env: { ...process.env, AETHERGRID_ARTIFACT_DIR: artifacts },
     });
     expect(fullRun.status).toBe(0);
     const out = JSON.parse(fullRun.stdout);
@@ -398,6 +419,7 @@ describe('Python AI Forecast & DBSCAN Hotspot Engines', () => {
     const run = spawnSync('python3', [script], {
       input: JSON.stringify({ pollutant: 'pm2_5', threshold: 25, epsKm: 8.5, points }),
       encoding: 'utf-8',
+      env: { ...process.env, AETHERGRID_ARTIFACT_DIR: artifacts },
     });
     expect(run.status).toBe(0);
     const out = JSON.parse(run.stdout);
