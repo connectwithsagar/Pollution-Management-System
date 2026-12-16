@@ -384,14 +384,14 @@ export const api = {
 
 export function createTelemetrySocket(
   activeLocation: ActiveLocation,
-  token: string | undefined,
+  uid: string | undefined,
   intervalSec: number,
   onAirQualityUpdate: (reading: AirQualityReading) => void,
   onAlertTriggered: (alert: PollutionAlert) => void,
   onStatusChange: (connected: boolean) => void
 ): {
   close: () => void;
-  subscribe: (loc: ActiveLocation, token?: string, nextIntervalSec?: number) => void;
+  subscribe: (loc: ActiveLocation, uid?: string, nextIntervalSec?: number) => void;
   syncNow: () => void;
   setIntervalSec: (sec: number) => void;
 } {
@@ -401,7 +401,7 @@ export function createTelemetrySocket(
   let ws: WebSocket | null = null;
   let closed = false;
   let currentLoc = activeLocation;
-  let currentToken = token;
+  let currentUid = uid;
   let currentIntervalSec = intervalSec;
   let reconnectTimer: number | null = null;
   let heartbeatTimer: number | null = null;
@@ -425,7 +425,7 @@ export function createTelemetrySocket(
           lat: currentLoc.lat,
           lon: currentLoc.lon,
           label: currentLoc.name,
-          token: currentToken,
+          uid: currentUid,
           intervalSec: currentIntervalSec,
         })
       );
@@ -466,9 +466,9 @@ export function createTelemetrySocket(
   connect();
 
   return {
-    subscribe: (loc: ActiveLocation, nextToken?: string, nextIntervalSec?: number) => {
+    subscribe: (loc: ActiveLocation, nextUid?: string, nextIntervalSec?: number) => {
       currentLoc = loc;
-      currentToken = nextToken;
+      currentUid = nextUid;
       if (typeof nextIntervalSec === 'number') currentIntervalSec = nextIntervalSec;
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(
@@ -477,7 +477,7 @@ export function createTelemetrySocket(
             lat: loc.lat,
             lon: loc.lon,
             label: loc.name,
-            token: nextToken,
+            uid: nextUid,
             intervalSec: currentIntervalSec,
           })
         );

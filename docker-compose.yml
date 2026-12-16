@@ -1,3 +1,5 @@
+version: "3.9"
+
 services:
   aethergrid:
     build:
@@ -9,8 +11,7 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - OPENAQ_API_KEY=${OPENAQ_API_KEY:-}
-      - JWT_SECRET=${JWT_SECRET:?Set a unique JWT_SECRET of at least 32 characters}
-      - VITE_GOOGLE_MAPS_API_KEY=${VITE_GOOGLE_MAPS_API_KEY:-}
+      - JWT_SECRET=${JWT_SECRET:-change-me-in-production}
       - IOT_INGEST_KEY=${IOT_INGEST_KEY:-}
       - REFRESH_INTERVAL_MS=${REFRESH_INTERVAL_MS:-300000}
     volumes:

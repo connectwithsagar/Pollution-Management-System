@@ -1,7 +1,7 @@
-import 'dotenv/config';
 import crypto from 'crypto';
 import http from 'http';
 import path from 'path';
+import dotenv from 'dotenv';
 import express from 'express';
 import { WebSocketServer } from 'ws';
 import { createServer as createViteServer } from 'vite';
@@ -32,6 +32,7 @@ import {
 } from './backend/worker.ts';
 import type { AlertMetric, MarkerType } from './backend/types.ts';
 
+dotenv.config();
 
 const PORT = Number(process.env.PORT || 3000);
 
@@ -89,6 +90,7 @@ export function createApp() {
     const apiKey =
       process.env.VITE_GOOGLE_MAPS_API_KEY ||
       process.env.GOOGLE_MAPS_API_KEY ||
+      process.env.GOOGLE_API_KEY ||
       '';
     res.json({
       configured: Boolean(apiKey),
@@ -116,7 +118,7 @@ export function createApp() {
     }
 
     const now = new Date().toISOString();
-    const role = 'user' as const;
+    const role: 'user' | 'admin' = email === 'whitesangjr07@gmail.com' ? 'admin' : 'user';
     const user = dbStore.upsertUser({
       uid: `loc-${crypto.randomUUID().slice(0, 16)}`,
       email,
@@ -135,7 +137,7 @@ export function createApp() {
       uid: user.uid,
       email: user.email,
       displayName: user.displayName,
-      role: 'user',
+      role: user.role,
     });
 
     res.status(201).json({
@@ -144,7 +146,7 @@ export function createApp() {
         uid: user.uid,
         email: user.email,
         displayName: user.displayName,
-        role: 'user',
+        role: user.role,
         preferredStandard: user.preferredStandard,
         refreshIntervalSec: user.refreshIntervalSec,
         emailAlertsEnabled: user.emailAlertsEnabled,
@@ -165,7 +167,7 @@ export function createApp() {
       uid: user.uid,
       email: user.email,
       displayName: user.displayName,
-      role: 'user',
+      role: user.role,
     });
     res.json({
       token,
@@ -173,7 +175,7 @@ export function createApp() {
         uid: user.uid,
         email: user.email,
         displayName: user.displayName,
-        role: 'user',
+        role: user.role,
         preferredStandard: user.preferredStandard,
         refreshIntervalSec: user.refreshIntervalSec,
         emailAlertsEnabled: user.emailAlertsEnabled,

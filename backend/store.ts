@@ -1,6 +1,4 @@
-import 'dotenv/config';
 import fs from 'fs';
-import os from 'node:os';
 import path from 'path';
 import type {
   AdminSettings,
@@ -24,12 +22,7 @@ interface StoreData {
   adminSettings: AdminSettings;
 }
 
-// Integration tests use a fresh isolated store and never touch runtime account data.
-const isTest = process.env.VITEST === 'true';
-const DATA_DIR = isTest
-  ? fs.mkdtempSync(path.join(os.tmpdir(), 'aethergrid-test-'))
-  : path.resolve(process.env.AETHERGRID_DATA_DIR || path.join(process.cwd(), '.data'));
-if (isTest) process.once('exit', () => fs.rmSync(DATA_DIR, { recursive: true, force: true }));
+const DATA_DIR = path.resolve(process.cwd(), '.data');
 const STORE_PATH = path.join(DATA_DIR, 'aethergrid-store.json');
 
 const DEFAULT_DATA: StoreData = {
@@ -71,7 +64,7 @@ function loadStore(): StoreData {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
     if (!fs.existsSync(STORE_PATH)) {
-      fs.writeFileSync(STORE_PATH, JSON.stringify(DEFAULT_DATA, null, 2), { encoding: 'utf-8', mode: 0o600 });
+      fs.writeFileSync(STORE_PATH, JSON.stringify(DEFAULT_DATA, null, 2), 'utf-8');
       return structuredClone(DEFAULT_DATA);
     }
     const raw = fs.readFileSync(STORE_PATH, 'utf-8');
@@ -105,7 +98,7 @@ class PersistentStore {
         fs.mkdirSync(DATA_DIR, { recursive: true });
       }
       const tmpPath = `${STORE_PATH}.tmp`;
-      fs.writeFileSync(tmpPath, JSON.stringify(this.data, null, 2), { encoding: 'utf-8', mode: 0o600 });
+      fs.writeFileSync(tmpPath, JSON.stringify(this.data, null, 2), 'utf-8');
       fs.renameSync(tmpPath, STORE_PATH);
     } catch (err) {
       console.error('Failed to persist store:', err);

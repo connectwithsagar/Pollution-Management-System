@@ -2,7 +2,6 @@ import crypto from 'crypto';
 import type { WebSocket, WebSocketServer } from 'ws';
 import { getCurrentAirQuality } from './providers.ts';
 import { dbStore } from './store.ts';
-import { resolveAuthToken } from './auth.ts';
 import type { AlertMetric, AirQualityReading, PollutionAlert } from './types.ts';
 
 interface ClientMeta {
@@ -11,8 +10,6 @@ interface ClientMeta {
   lon: number;
   label: string;
   uid?: string;
-  authExpiresAt?: number;
-  subscriptionVersion?: number;
   syncIntervalSec: number;
   lastSyncedAt: number;
 }
@@ -115,7 +112,7 @@ export function broadcastEvent(event: string, payload: unknown, targetUid?: stri
   const msg = JSON.stringify({ event, payload, timestamp: new Date().toISOString() });
   for (const [ws, meta] of clients.entries()) {
     if (ws.readyState !== ws.OPEN) continue;
-    if (targetUid && (meta.uid !== targetUid || (meta.authExpiresAt ?? 0) <= Date.now())) continue;
+    if (targetUid && meta.uid !== targetUid) continue;
     ws.send(msg);
   }
 }
@@ -234,7 +231,7 @@ export function attachWebSocketServer(wss: WebSocketServer): void {
           lat?: number;
           lon?: number;
           label?: string;
-          token?: string;
+          uid?: string;
           intervalSec?: number;
           force?: boolean;
         };
@@ -242,26 +239,10 @@ export function attachWebSocketServer(wss: WebSocketServer): void {
         if (!meta) return;
 
         if (msg.type === 'subscribe') {
-          if (typeof msg.lat === 'number' && Number.isFinite(msg.lat) && Math.abs(msg.lat) <= 90) meta.lat = msg.lat;
-          if (typeof msg.lon === 'number' && Number.isFinite(msg.lon) && Math.abs(msg.lon) <= 180) meta.lon = msg.lon;
+          if (typeof msg.lat === 'number' && Number.isFinite(msg.lat)) meta.lat = msg.lat;
+          if (typeof msg.lon === 'number' && Number.isFinite(msg.lon)) meta.lon = msg.lon;
           if (typeof msg.label === 'string' && msg.label.trim()) meta.label = msg.label.trim();
-          // Never trust a client-supplied user ID for private alert delivery.
-          const subscriptionVersion = (meta.subscriptionVersion ?? 0) + 1;
-          meta.subscriptionVersion = subscriptionVersion;
-          meta.uid = undefined;
-          meta.authExpiresAt = undefined;
-          if (typeof msg.token === 'string' && msg.token) {
-            const account = await resolveAuthToken(msg.token);
-            if (clients.get(ws) !== meta || meta.subscriptionVersion !== subscriptionVersion) return;
-            if (account) {
-              // Expiry comes from the already-verified JWT or Firebase ID token.
-              const claims = JSON.parse(Buffer.from(msg.token.split('.')[1], 'base64url').toString('utf8'));
-              if (Number.isFinite(claims.exp) && claims.exp * 1000 > Date.now()) {
-                meta.uid = account.uid;
-                meta.authExpiresAt = claims.exp * 1000;
-              }
-            }
-          }
+          if (typeof msg.uid === 'string') meta.uid = msg.uid;
           if (typeof msg.intervalSec === 'number' && Number.isFinite(msg.intervalSec)) {
             meta.syncIntervalSec = Math.min(3600, Math.max(15, Math.round(msg.intervalSec)));
           }

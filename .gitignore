@@ -6,8 +6,3 @@ coverage/
 *.log
 .env*
 !.env.example
-
-# Generated local records and forecast artifacts
-.data/
-ai/artifacts/
-__pycache__/

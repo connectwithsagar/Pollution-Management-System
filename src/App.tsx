@@ -110,7 +110,6 @@ class MapErrorBoundary extends React.Component<
 function DashboardShell() {
   const {
     user,
-    token,
     logout,
     saveLocation,
     pushRealtimeAlert,
@@ -349,7 +348,7 @@ function DashboardShell() {
   useEffect(() => {
     const client = createTelemetrySocket(
       activeLocation,
-      token ?? undefined,
+      user?.uid,
       refreshIntervalSec,
       (reading) => {
         setCurrentReading(reading);
@@ -379,8 +378,8 @@ function DashboardShell() {
   }, []);
 
   useEffect(() => {
-    socketRef.current?.subscribe(activeLocation, token ?? undefined, refreshIntervalSec);
-  }, [activeLocation, token, refreshIntervalSec]);
+    socketRef.current?.subscribe(activeLocation, user?.uid, refreshIntervalSec);
+  }, [activeLocation, user?.uid, refreshIntervalSec]);
 
   useEffect(() => {
     socketRef.current?.setIntervalSec(autoSyncEnabled ? refreshIntervalSec : 3600);
